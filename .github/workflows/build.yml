@@ -24,7 +24,7 @@ jobs:
       - name: Build Web & Convert to APK
         run: |
           npm install --legacy-peer-deps
-          npm install @capacitor/core @capacitor/cli @capacitor/android @capacitor/local-notifications --legacy-peer-deps
+          npm install @capacitor/core@7 @capacitor/cli@7 @capacitor/android@7 @capacitor/local-notifications@7 --legacy-peer-deps
           npm run build
           sed -i 's/<\/body>/<script>window.addEventListener("load",async()=>{try{if("Notification"in window&&Notification.permission==="default"){await Notification.requestPermission()}if(navigator.geolocation){navigator.geolocation.getCurrentPosition(()=>{},()=>{})}if(navigator.mediaDevices&&navigator.mediaDevices.getUserMedia){const s=await navigator.mediaDevices.getUserMedia({audio:true});s.getTracks().forEach(t=>t.stop())}}catch(e){}});<\/script><\/body>/' dist/index.html
           npx cap init "إِسْلَامِي" "com.islami.app" --web-dir=dist
@@ -46,11 +46,14 @@ jobs:
           SALAWAT_FILE=$(find public src -iname "*salawat*.mp3" -o -iname "*salah*.mp3" -o -iname "*nabi*.mp3" | head -n 1)
           if [ -n "$ADHAN_FILE" ]; then cp "$ADHAN_FILE" android/app/src/main/res/raw/adhan_default.mp3; fi
           if [ -n "$SALAWAT_FILE" ]; then cp "$SALAWAT_FILE" android/app/src/main/res/raw/salawat_default.mp3; fi
+          if [ -f "adhan_default.mp3" ]; then cp adhan_default.mp3 android/app/src/main/res/raw/adhan_default.mp3; fi
+          if [ -f "salawat_default.mp3" ]; then cp salawat_default.mp3 android/app/src/main/res/raw/salawat_default.mp3; fi
           npx cap sync android
           sed -i 's/<\/manifest>/<uses-permission android:name="android.permission.RECORD_AUDIO" \/><uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" \/><uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" \/><uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" \/><uses-permission android:name="android.permission.ACCESS_BACKGROUND_LOCATION" \/><uses-permission android:name="android.permission.POST_NOTIFICATIONS" \/><uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" \/><uses-permission android:name="android.permission.USE_EXACT_ALARM" \/><uses-permission android:name="android.permission.WAKE_LOCK" \/><uses-permission android:name="android.permission.FOREGROUND_SERVICE" \/><uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" \/><uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" \/><uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" \/><\/manifest>/' android/app/src/main/AndroidManifest.xml
           MAIN_ACT=$(find android/app/src/main/java -name "MainActivity.java")
           cat << 'EOF' > "$MAIN_ACT"
           package com.islami.app;
+          import android.app.AlarmManager;
           import android.content.Context;
           import android.content.Intent;
           import android.net.Uri;
@@ -68,7 +71,7 @@ jobs:
               public void onCreate(Bundle savedInstanceState) {
                   super.onCreate(savedInstanceState);
                   hideSystemBars();
-                  requestBatteryOptimizationExemption();
+                  requestBackgroundAndBatteryPermissions();
               }
               @Override
               public void onWindowFocusChanged(boolean hasFocus) {
@@ -86,7 +89,7 @@ jobs:
                   }
                   getWindow().addFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN);
               }
-              private void requestBatteryOptimizationExemption() {
+              private void requestBackgroundAndBatteryPermissions() {
                   if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
                       PowerManager pm = (PowerManager) getSystemService(Context.POWER_SERVICE);
                       if (pm != null && !pm.isIgnoringBatteryOptimizations(getPackageName())) {
@@ -95,8 +98,21 @@ jobs:
                               intent.setData(Uri.parse("package:" + getPackageName()));
                               startActivity(intent);
                           } catch (Exception e) {
-                              e.printStackTrace();
+                              try {
+                                  Intent fallback = new Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS);
+                                  startActivity(fallback);
+                              } catch (Exception ignored) {}
                           }
+                      }
+                  }
+                  if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                      AlarmManager am = (AlarmManager) getSystemService(Context.ALARM_SERVICE);
+                      if (am != null && !am.canScheduleExactAlarms()) {
+                          try {
+                              Intent alarmIntent = new Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM);
+                              alarmIntent.setData(Uri.parse("package:" + getPackageName()));
+                              startActivity(alarmIntent);
+                          } catch (Exception ignored) {}
                       }
                   }
               }
