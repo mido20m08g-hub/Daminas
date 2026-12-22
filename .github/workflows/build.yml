@@ -23,10 +23,12 @@ jobs:
           java-version: '21'
       - name: Build Web & Convert to APK
         run: |
+          sed -i '/@capacitor\//d' package.json
           npm install --legacy-peer-deps
-          npm install @capacitor/core @capacitor/cli @capacitor/android @capacitor/local-notifications --legacy-peer-deps
+          npm install @capacitor/core@7.0.0 @capacitor/cli@7.0.0 @capacitor/android@7.0.0 @capacitor/local-notifications@7.0.0 --legacy-peer-deps
           npm run build
           sed -i 's/<\/body>/<script>window.addEventListener("load",async()=>{try{if("Notification"in window&&Notification.permission==="default"){await Notification.requestPermission()}if(navigator.geolocation){navigator.geolocation.getCurrentPosition(()=>{},()=>{})}if(navigator.mediaDevices&&navigator.mediaDevices.getUserMedia){const s=await navigator.mediaDevices.getUserMedia({audio:true});s.getTracks().forEach(t=>t.stop())}}catch(e){}});<\/script><\/body>/' dist/index.html
+          rm -f capacitor.config.*
           npx cap init "إِسْلَامِي" "com.islami.app" --web-dir=dist
           npx cap add android
           if [ -f "icon.png" ]; then
